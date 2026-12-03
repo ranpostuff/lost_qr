@@ -221,6 +221,7 @@ function copySheet(){const rows=sheetDraft.filter(r=>r.some(c=>clean(c)));if(!ro
   const text=[COLS].concat(rows).map(r=>r.slice(0,8).join("\t")).join("\n");const ok=()=>say("Copied "+rows.length+" rows. Paste into Excel.");
   const fb=()=>{const t=el("textarea");t.value=text;document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand("copy");}catch(x){}document.body.removeChild(t);r?ok():say("Copy failed. Try again.","bad");};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,fb);else fb();}
+let receivedBatch=null;
 function renderReceived(root){
  const page=el("div","page stack");root.append(page);
  page.append(btn("← Admin","btn--text",()=>{location.hash="#list";}),el("h1",null,"Received"),
@@ -230,8 +231,17 @@ function renderReceived(root){
  for(const request of all.filter(e=>e.done||e.received)){
   const n=batchOf(request);if(!groups.has(n))groups.set(n,[]);groups.get(n).push(request);
  }
- if(!groups.size)page.append(empty("No IDs ready for pickup yet."));
- for(const [n,items] of [...groups].sort(([a],[b])=>b-a)){
+ const numbers=[...new Set([1,...batches.map(b=>b.n),...all.map(batchOf)])].sort((a,b)=>b-a);
+ if(!numbers.includes(receivedBatch))receivedBatch=numbers[0];
+ const select=el("select");select.id="receivedBatch";
+ const caption=el("label",null,"Pickup batch");caption.htmlFor=select.id;
+ for(const n of numbers)select.add(new Option("Batch "+n,String(n)));
+ select.value=String(receivedBatch);
+ select.onchange=()=>{receivedBatch=Number(select.value);render(true);};
+ page.append(caption,select);
+ if(!groups.has(receivedBatch))page.append(empty("No IDs ready for pickup in this batch."));
+ for(const [n,items] of groups){
+  if(n!==receivedBatch)continue;
   page.append(el("h2",null,"Batch "+n+" · "+items.filter(e=>e.received).length+" of "+items.length+" received"));
   for(const e of items.sort((a,b)=>a.name.localeCompare(b.name))){
    const label=el("label","row"),check=el("input");check.type="checkbox";check.checked=e.received===true;

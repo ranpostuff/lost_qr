@@ -1,7 +1,7 @@
 /* ASTIG QR Maker. The detection, QR encoding, layout and export code is the original QR_code2.0 script.js. */
 const TEMPLATE = `<h1>QR Maker</h1>
 <p class="muted">Paste cells from your spreadsheet (name, 12-digit LRN, section). Detection is automatic. Nothing leaves this browser.</p>
-<label for="qrSession">Print session</label><select id="qrSession"></select> <button type="button" id="newSession">Add section session</button>
+<label for="qrSession">Print session</label><select id="qrSession"></select> <button type="button" id="newSession">Add section session</button> <button type="button" id="deleteSession">Delete session</button>
 <label for="sectionBox">Section (optional)</label>
 <input id="sectionBox" type="text" placeholder="e.g. 10-A" autocomplete="off">
 <label for="pasteBox">Paste spreadsheet data</label>
@@ -937,6 +937,12 @@ export function mountQrMaker(host,uid) {
   initialize();
   selectSession(active);
   picker.onchange=()=>{persist();selectSession(Number(picker.value));};
+  host.querySelector("#deleteSession").onclick=()=>{
+    if(!window.confirm("Delete print session "+sessions[active].name+" and its saved card list?"))return;
+    sessions.splice(active,1);
+    if(!sessions.length)sessions.push({name:"Session 1",text:"",section:""});
+    selectSession(Math.min(active,sessions.length-1));
+  };
   host.querySelector("#newSession").onclick=()=>{
     const name=prompt("Section or print session name")?.trim();
     if(name)newSession(name);
