@@ -397,7 +397,7 @@ function render(force){const r=route();
 
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&sheetFull&&!document.querySelector(".sheet")){sheetFull=false;render();}});
 window.addEventListener("online",()=>{flushOutbox();if(location.hash.startsWith("#list"))say("Back online. Syncing…");render();});
-window.addEventListener("offline",()=>{say("Offline. Your changes are saved on this phone and will sync later.");render();});
+window.addEventListener("offline",()=>{say("Offline. Student requests are queued on this device. Keep this tab open until admin edits sync.");render();});
 window.addEventListener("hashchange",()=>render(true));
 let unsubSheets;
 onAuthStateChanged(auth,u=>{if(user && user.uid!==u?.uid){

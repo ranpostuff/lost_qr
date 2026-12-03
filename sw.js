@@ -1,6 +1,6 @@
 /* ASTIG service worker: app shell works offline. Firestore/Auth traffic is never cached here
-   (Firestore has its own persistent cache). Bump CACHE when you change files. */
-const CACHE="astig-v9";
+   (Firestore uses memory caching). Bump CACHE when you change files. */
+const CACHE="astig-v10";
 const SHELL=["./","index.html","style.css","manifest.json","astig.png","logo.png","icon-192.png","icon-512.png",
   "js/app.js","js/firebase.js","js/converter.js","js/qr-maker.js"];
 const LIBS=["https://www.gstatic.com/firebasejs/","https://cdn.jsdelivr.net/npm/jszip","https://cdnjs.cloudflare.com/ajax/libs/jszip"];
