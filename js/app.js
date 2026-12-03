@@ -1,6 +1,4 @@
-import {matchRequest} from './roster.js';
 import {ensureJSZip} from './converter.js';
-import {getDoc} from './firebase.js';
 import {db,auth,collection,addDoc,setDoc,onSnapshot,doc,updateDoc,deleteDoc,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "./firebase.js";
 import {mountConverter} from "./converter.js";
 import {mountQrMaker} from "./qr-maker.js";
@@ -210,21 +208,7 @@ function tabbar(){const n=el("nav","tabbar");n.setAttribute("aria-label","Main")
 
 /* ---------- mini spreadsheet, one per batch (same columns as KUWANG_BY_BATCH.xlsx) ---------- */
 const COLS=["LRN","First Name","Middle Name","Last Name","Extension","Parent Mobile No","Parent Email","Section"];
-let activeRoster=null,stopRoster=null;
-function appendRequests(rows,n){
- if(!activeRoster)return rows;
- const seen=new Set(rows.map(row=>row[9]));
- for(const e of all){
-  if(batchOf(e)!==n||seen.has(e._id))continue;
-  const {fields,reason}=matchRequest(e,activeRoster);
-  const row=[...fields,"","",e.section||"",reason,e._id];
-  const blank=rows.findIndex(existing=>!existing.some(Boolean));
-  if(blank<0)rows.push(row);else rows[blank]=row;
-  seen.add(e._id);
- }
- return rows;
-}
-function loadRows(n){const d=sheets.find(x=>x.n===n);let r=[];try{r=d?JSON.parse(d.rows):[];}catch(e){}while(r.length<15)r.push(Array(COLS.length).fill(""));return appendRequests(r,n);}
+function loadRows(n){const d=sheets.find(x=>x.n===n);let r=[];try{r=d?JSON.parse(d.rows):[];}catch(e){}while(r.length<15)r.push(Array(COLS.length).fill(""));return r;}
 function saveSheet(manual){clearTimeout(saveT);const n=sheetN,d=sheets.find(x=>x.n===n),rows=JSON.stringify(sheetDraft);
   const p=setDoc(doc(db,"sheets",d?d._id:"batch-"+n),{n,rows},{merge:true});
   return p.then(()=>{if(sheetN!==n||JSON.stringify(sheetDraft)!==rows)return;sheetDirty=false;const s=document.getElementById("saveState");if(s)s.textContent="Saved ✓ "+new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});if(manual)say("Saved.");})
@@ -237,50 +221,26 @@ function copySheet(){const rows=sheetDraft.filter(r=>r.some(c=>clean(c)));if(!ro
   const text=[COLS].concat(rows).map(r=>r.slice(0,8).join("\t")).join("\n");const ok=()=>say("Copied "+rows.length+" rows. Paste into Excel.");
   const fb=()=>{const t=el("textarea");t.value=text;document.body.appendChild(t);t.select();let r=false;try{r=document.execCommand("copy");}catch(x){}document.body.removeChild(t);r?ok():say("Copy failed. Try again.","bad");};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(ok,fb);else fb();}
-const rosterRef=()=>doc(db,"privateRoster","current");
-async function importRoster(files){
- if(!files.length)return;
- try{
-  if(!await ensureJSZip())throw Error("Excel library unavailable.");
-  const rows=[];
-  for(const file of files){
-   let result;
-   try{result=await window.Astig.readWorkbook(await file.arrayBuffer(),file.name,{roster:true});}
-   catch(error){throw Error((file.webkitRelativePath||file.name)+": "+error.message);}
-   for(const group of result.output)rows.push(...group.records);
-  }
-  if(!rows.length)throw Error("No students found.");
-  const data=JSON.stringify(rows);
-  if(new Blob([data]).size>1000000)throw Error("Roster exceeds the single-document size limit.");
-  if(!confirm("Replace the school roster with "+rows.length+" students from "+files.length+" workbooks?"))return;
-  await setDoc(rosterRef(),{rows:data});
-  say("Imported "+rows.length+" students.");
- }catch(error){say(error.message,"bad");}
-}
-function studentDatabase(root){
- const box=el("div","page stack");root.append(box);
- box.append(btn("← Admin","btn--text",()=>{location.hash="#list";}),el("h1",null,"Student Database"),
- el("p","muted","Select all school workbooks together. The saved roster is used for future requests until you replace it."));
- const status=el("p","muted","Loading saved roster…");box.append(status);
- async function refresh(){
-  try{const snap=await getDoc(rosterRef());status.textContent=snap.exists()?JSON.parse(snap.data().rows).length+" students in the saved roster.":"No roster imported yet.";}
-  catch{status.textContent="Could not read the roster. Check your connection and staff access.";}
+function renderReceived(root){
+ const page=el("div","page stack");root.append(page);
+ page.append(btn("← Admin","btn--text",()=>{location.hash="#list";}),el("h1",null,"Received"),
+  el("p","muted","Check a student when you hand over their ID. Uncheck to undo."));
+ if(!loaded||!batchesLoaded){page.append(el("p","muted","Loading requests…"));return;}
+ const groups=new Map();
+ for(const request of all.filter(e=>e.done||e.received)){
+  const n=batchOf(request);if(!groups.has(n))groups.set(n,[]);groups.get(n).push(request);
  }
- refresh();
- const files=el("input");files.type="file";files.accept=".xlsx,.xlsm";files.multiple=true;files.hidden=true;
- files.onchange=async()=>{await importRoster(Array.from(files.files));files.value="";refresh();};
- const folder=el("input");folder.type="file";folder.multiple=true;folder.webkitdirectory=true;folder.hidden=true;
- folder.onchange=async()=>{
-  const selected=Array.from(folder.files).filter(file=>{
-   const parts=file.webkitRelativePath.split("/");
-   const grade=/^(ALS|GRADE\s*(7|8|9|10|11|12))$/i;
-   return parts.slice(0,-1).some(segment=>grade.test(segment)) && !file.name.startsWith("~$") && /\.xls[xm]$/i.test(file.name);
-  });
-  if(!selected.length)return say("Choose the school folder containing GRADE 7–12 or ALS.","bad");
-  await importRoster(selected);folder.value="";refresh();
- };
- box.append(folder,btn("Import school roster folder","",()=>folder.click()));
- box.append(files,btn("Select individual roster files","btn--secondary",()=>files.click()));
+ if(!groups.size)page.append(empty("No IDs ready for pickup yet."));
+ for(const [n,items] of [...groups].sort(([a],[b])=>b-a)){
+  page.append(el("h2",null,"Batch "+n+" · "+items.filter(e=>e.received).length+" of "+items.length+" received"));
+  for(const e of items.sort((a,b)=>a.name.localeCompare(b.name))){
+   const label=el("label","row"),check=el("input");check.type="checkbox";check.checked=e.received===true;
+   check.setAttribute("aria-label","Received ID: "+e.name);
+   check.onchange=async()=>{check.disabled=true;try{await updateDoc(doc(db,COL,e._id),{received:check.checked});}
+    catch{check.checked=e.received===true;check.disabled=false;say("Could not save pickup. Please try again.","bad");}};
+   label.append(check,el("span","row__body",e.name+" · "+e.section));page.append(label);
+  }
+ }
 }
 function batchActions(box,n){
  box.append(btn("Download batch Excel","btn--secondary",async()=>{
@@ -294,8 +254,7 @@ function batchActions(box,n){
  }));
 }
 function renderSheet(box){const n=selN()==="all"?curN():selN();if(sheetN!==n){if(sheetDirty&&sheetN!==null)saveSheet(false);sheetN=n;sheetDraft=loadRows(n);sheetDirty=false;}
-  appendRequests(sheetDraft,n);
-  if(!sheetFull)box.appendChild(el("p","muted",activeRoster?"Incoming requests appear automatically. Review the red rows.":"Waiting for the school roster."));
+  if(!sheetFull)box.appendChild(el("p","muted","Batch "+n+" sheet. Paste or edit rows here."));
   batchActions(box,n);
   const bar=el("div","sheetbar");if(sheetFull)bar.appendChild(btn("Exit full screen","btn--secondary",()=>{sheetFull=false;render();}));bar.appendChild(btn("Copy all","",copySheet));bar.appendChild(btn("Save","btn--secondary",()=>saveSheet(true)));
   if(!sheetFull)bar.appendChild(btn("Full screen","btn--secondary",()=>{sheetFull=true;render();}));bar.appendChild(btn("Add 10 rows","btn--text",()=>{for(let i=0;i<10;i++)sheetDraft.push(Array(COLS.length).fill(""));touchSheet();render();}));
@@ -334,9 +293,9 @@ function ensureReady(){if(readyUnsub)return;
   readyUnsub=onSnapshot(collection(db,"ready"),snap=>{readyDocs=snap.docs.map(d=>({...d.data(),_id:d.id}));readyLoaded=true;reconcile();if(readyView&&location.hash!=="#list")fillReady();},()=>{readyUnsub=null;if(readyBox)readyBox.replaceChildren(el("p","msg","Couldn’t load the list. Check your internet."));});}
 /* admin side only: makes `ready` match the requests that are marked done */
 function reconcile(){if(!user||!loaded||!readyLoaded||!batchesLoaded)return;all.forEach(e=>{e._b=batchOf(e);});
-  const want=new Map(all.filter(e=>e.done).map(e=>[e._id,e])),have=new Map(readyDocs.map(r=>[r._id,r]));
+  const want=new Map(all.filter(e=>e.done&&!e.received).map(e=>[e._id,e])),have=new Map(readyDocs.map(r=>[r._id,r]));
   have.forEach((r,id)=>{if(!want.has(id))deleteDoc(doc(db,"ready",id)).catch(()=>{});});
-  want.forEach((e,id)=>{const r=have.get(id);if(!r||r.name!==e.name||'section' in r||r.batch!==e._b)setDoc(doc(db,"ready",id),{name:e.name,batch:e._b}).catch(()=>{});});}
+  want.forEach((e,id)=>{const r=have.get(id);if(!r||r.name!==e.name||r.section!==(e.section||'')||r.batch!==e._b)setDoc(doc(db,"ready",id),{name:e.name,section:e.section||"",batch:e._b}).catch(()=>{});});}
 function fillReady(){
  if(!readyBox)return;
  readyBox.replaceChildren();
@@ -346,7 +305,7 @@ function fillReady(){
   if(!row.name?.toLowerCase().includes(readyQ))continue;
   const n=Number.isFinite(row.batch)?row.batch:1;
   if(!batches.has(n))batches.set(n,[]);
-  batches.get(n).push(row.name);
+  batches.get(n).push(row.section ? row.name+" · "+row.section : row.name);
  }
  if(!batches.size)readyBox.appendChild(empty(readyQ?"Walay nakita.":"Wala pa."));
  for(const [n,names] of [...batches].sort(([a],[b])=>b-a)){
@@ -386,7 +345,6 @@ function renderLogin(root){const page=el("div","page public signin");const logo=
 
 /* ---------- routing + data ---------- */
 function startList(){if(unsub)return;ensureReady();
-  stopRoster=onSnapshot(rosterRef(),snap=>{activeRoster=snap.exists()?JSON.parse(snap.data().rows):null;if(!sheetDirty)sheetN=null;render();},()=>say("Could not read the private school roster.","bad"));
   unsub=onSnapshot(collection(db,COL),snap=>{all=snap.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));loaded=true;reconcile();render();},()=>say("Couldn’t load requests.","bad"));
   unsubSheets=onSnapshot(collection(db,"sheets"),snap=>{sheets=snap.docs.map(d=>({...d.data(),_id:d.id}));if(!sheetDirty)sheetN=null;render();},()=>say("Sheets need a Firebase rule for “sheets”.","bad"));
   unsubB=onSnapshot(collection(db,"batches"),snap=>{batches=snap.docs.map(d=>({...d.data(),_id:d.id})).filter(b=>Number.isFinite(b.ts)&&Number.isFinite(b.n)).sort((a,b)=>a.ts-b.ts);batchesLoaded=true;reconcile();render();},()=>say("Batches need a Firebase rule for “batches”.","bad"));}
@@ -404,10 +362,10 @@ function initTop(){const bar=document.getElementById("topbar"),inner=el("div","t
   inner.appendChild(nav);const t=ibtn("","Switch theme",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));t.id="themeBtn";inner.appendChild(t);bar.appendChild(inner);
   applyTheme(document.documentElement.dataset.theme||"light");}
 function route(){const h=location.hash;if(h==="#ready")return"ready";
-  if(h==="#list"||h.startsWith("#list/")){const s=h.slice(6);return s==="database"||s==="converter"||s==="qr"||s==="requests"?"list:"+s:"list";}return"home";}
+  if(h==="#list"||h.startsWith("#list/")){const s=h.slice(6);return s==="received"||s==="converter"||s==="qr"||s==="requests"?"list:"+s:"list";}return"home";}
 function renderTop(r){document.querySelectorAll(".toptab").forEach(b=>{const on=b.dataset.k===(r.startsWith("list")?"list":r);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
 function renderAdminHome(root){const page=el("div","page stack");page.appendChild(el("h1",null,"Admin"));page.appendChild(el("p","muted","Choose where to go."));
-  [["Requests","Lost QR requests, batches, revenue and the sheet.","#list/requests",IC.list],["Student Database","Import and manage the school lookup roster.","#list/database",IC.people],["Excel Converter","Repair teacher workbooks with nonstandard column layouts.","#list/converter",IC.grid],["QR Maker","Make print-ready QR cards from student LRNs.","#list/qr",IC.grade]].forEach(([t,d,h,ic])=>{
+  [["Requests","Lost QR requests, batches, revenue and the sheet.","#list/requests",IC.list],["Received","Check off IDs collected by students in each batch.","#list/received",IC.people],["Excel Converter","Repair teacher workbooks with nonstandard column layouts.","#list/converter",IC.grid],["QR Maker","Make print-ready QR cards from student LRNs.","#list/qr",IC.grade]].forEach(([t,d,h,ic])=>{
     const b=el("button","tool-btn");b.type="button";b.appendChild(el("span","ico",null,ic));const tx=el("span","tool-btn__txt");tx.appendChild(el("span","tool-btn__t",t));tx.appendChild(el("span","tool-btn__d",d));b.appendChild(tx);b.insertAdjacentHTML("beforeend",IC.chev);b.onclick=()=>{location.hash=h;};page.appendChild(b);});
   page.appendChild(btn("Sign out","btn--secondary btn--full gap-top",()=>signOut(auth)));root.appendChild(page);}
 function renderTool(root,which){const page=el("div","page page--tool stack");page.appendChild(btn("← Admin","btn--text btn--back",()=>{location.hash="#list";}));
@@ -421,7 +379,7 @@ function render(force){const r=route();
   const ae=document.activeElement;if(force!==true&&loaded&&ae&&ae.closest&&ae.closest(".grid"))return;
   readyView=r==="ready";renderTop(r);const root=document.getElementById("app");root.textContent="";
   if(r.startsWith("list")){if(!user)return renderLogin(root);startList();
-    if(r==="list")return renderAdminHome(root);if(r==="list:database")return studentDatabase(root);if(r==="list:requests")return renderAdmin(root);return renderTool(root,r.slice(5));}
+    if(r==="list")return renderAdminHome(root);if(r==="list:received")return renderReceived(root);if(r==="list:requests")return renderAdmin(root);return renderTool(root,r.slice(5));}
   return renderPublic(root);}
 
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&sheetFull&&!document.querySelector(".sheet")){sheetFull=false;render();}});
@@ -430,7 +388,7 @@ window.addEventListener("offline",()=>{say("Offline. Your changes are saved on t
 window.addEventListener("hashchange",()=>render(true));
 let unsubSheets;
 onAuthStateChanged(auth,u=>{if(user && user.uid!==u?.uid){
- stopRoster?.();activeRoster=null;unsub?.();unsubB?.();unsubSheets?.();unsub=unsubB=unsubSheets=null;
+ unsub?.();unsubB?.();unsubSheets?.();unsub=unsubB=unsubSheets=null;
  delete tools.qr;delete tools.converter;pendingQr=null;
  try{sessionStorage.removeItem("astig-qr-sessions:"+user.uid);}catch{}
  clearTimeout(saveT);sheetDraft=null;sheetN=null;sheetDirty=false;

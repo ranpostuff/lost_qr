@@ -24,12 +24,10 @@ After updating files, change `CACHE` in `sw.js` (for example `astig-v2`) so phon
 ## Routes
 `#` Lost QR, `#ready` Ready, `#list` Admin menu, `#list/requests`, `#list/converter`, `#list/qr`.
 
-## School roster and batch sheets
+## Batch pickup
 
-In Admin → Student Database, choose **Import school roster folder** and select SECTIONS DATA STUDENTS SAKTO. ASTIG reads Excel files under ALS and GRADE 7 through GRADE 12, skipping loose files at the top level. Alternatively use **Select individual roster files** to choose all current workbooks together. Confirm the record count to replace the previous roster. Standard .xlsx and .xlsm sheets use LRN, First Name and Last Name headings, with Middle Name and Extension optional. Use Excel Converter for nonstandard teacher lists. Store LRNs as text in Excel to preserve leading zeroes.
+Public pickup entries show the student name and section grouped by batch. In Requests, mark an ID ready after printing. In Admin → Received, check the student's name when handing over the ID. Each check is saved on that request and removes the name from the public pickup list. Uncheck to return a ready ID to the list. Batch sheets remain available for manual entry and Excel export.
 
-Incoming requests automatically appear in the matching batch sheet using the annual roster. The private admin app computes rows from saved requests when online and catches up on opening. A unique match fills the row. For a red row, verify the student against school records, edit the name and LRN, and press **Confirm correction**. Download batch Excel preserves unresolved highlights. Parent contact fields remain available for manual entry.
-
-Publish the included firestore.rules in Firebase Console under Firestore Database → Rules. It uses the configured school admin email. The signed-in admin app listens to privateRoster/current and matches incoming requests locally. Opening Admin also refreshes older pickup documents to the names-and-batches format.
+Publish the included firestore.rules in Firebase Console under Firestore Database → Rules.
 
 QR Maker → **Add section session** creates a separate print list. Switch sessions using the selector. Each download contains only the selected session and uses its number and name in the filename. Sessions are stored in this browser tab and cleared on sign-out.
