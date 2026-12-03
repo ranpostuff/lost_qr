@@ -188,13 +188,13 @@ function renderStudents(box,P,groups){
 function renderAdmin(root){
   const wide=tab==="sheet"?" page--wide":"";
   const page=el("div","page stack"+wide);
-  const bar=el("header","appbar");bar.appendChild(btn("← Admin","btn--text btn--back",()=>{location.hash="#list";}));
+  const bar=el("header","appbar");bar.appendChild(btn("← Admin","btn--text btn--back",()=>{location.hash="#admin";}));
   bar.appendChild(el("h1",null,tab==="todo"?"Requests":tab==="sheet"?"Sheet":"Students"));
   if(!navigator.onLine)bar.appendChild(pill("Offline · will sync","strong"));
   bar.appendChild(ibtn(IC.search,"Search",()=>{searchOpen=!searchOpen;render();if(searchOpen){const i=document.getElementById("q");i&&i.focus();}}));
   bar.appendChild(ibtn(IC.dots,"More actions",moreMenu));page.appendChild(bar);
   const main=el("main","stack");
-  if(!loaded){for(let i=0;i<4;i++)main.appendChild(el("div","skel"));page.appendChild(main);root.appendChild(page);root.appendChild(tabbar());return;}
+  if(!loaded){if(requestLoadMessage){main.append(el("p","msg",requestLoadMessage),btn("Retry","btn--secondary",()=>location.reload()));}else for(let i=0;i<4;i++)main.appendChild(el("div","skel"));page.appendChild(main);root.appendChild(page);root.appendChild(tabbar());return;}
   if(tab==="sheet"&&sheetFull){const o=el("div","sheetfull");renderSheet(o);root.appendChild(o);return;}
   const groups=cluster();all.forEach(e=>{e._b=batchOf(e);});const P=all.filter(inB);
   const chip=el("button","chip");chip.type="button";chip.setAttribute("aria-label","Batch: "+bLabel()+". Change batch");chip.appendChild(el("span",null,"Viewing: "+bLabel()));chip.insertAdjacentHTML("beforeend",IC.down);chip.onclick=batchSheet;
@@ -224,7 +224,7 @@ function copySheet(){const rows=sheetDraft.filter(r=>r.some(c=>clean(c)));if(!ro
 let receivedBatch=null;
 function renderReceived(root){
  const page=el("div","page stack");root.append(page);
- page.append(btn("← Admin","btn--text",()=>{location.hash="#list";}),el("h1",null,"Received"),
+ page.append(btn("← Admin","btn--text",()=>{location.hash="#admin";}),el("h1",null,"Received"),
   el("p","muted","Check a student when you hand over their ID. Uncheck to undo."));
  if(!loaded||!batchesLoaded){page.append(el("p","muted","Loading requests…"));return;}
  const groups=new Map();
@@ -354,8 +354,11 @@ function renderLogin(root){const page=el("div","page public signin");const logo=
   box.appendChild(btn("Sign in","btn--full",go));box.appendChild(msg);page.appendChild(box);root.appendChild(page);}
 
 /* ---------- routing + data ---------- */
+let requestLoadMessage="",requestLoadTimer;
 function startList(){if(unsub)return;ensureReady();
-  unsub=onSnapshot(collection(db,COL),snap=>{all=snap.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));loaded=true;reconcile();render();},()=>say("Couldn’t load requests.","bad"));
+  requestLoadMessage="";clearTimeout(requestLoadTimer);
+  requestLoadTimer=setTimeout(()=>{if(!loaded&&user){requestLoadMessage="Requests are taking longer than expected.";render();}},15000);
+  unsub=onSnapshot(collection(db,COL),snap=>{clearTimeout(requestLoadTimer);requestLoadMessage="";all=snap.docs.map(d=>({...d.data(),_id:d.id})).sort((a,b)=>(a.ts||0)-(b.ts||0));loaded=true;reconcile();render();},error=>{clearTimeout(requestLoadTimer);loaded=false;requestLoadMessage="Could not load requests ("+(error.code||"connection error")+").";render();});
   unsubSheets=onSnapshot(collection(db,"sheets"),snap=>{sheets=snap.docs.map(d=>({...d.data(),_id:d.id}));if(!sheetDirty)sheetN=null;render();},()=>say("Sheets need a Firebase rule for “sheets”.","bad"));
   unsubB=onSnapshot(collection(db,"batches"),snap=>{batches=snap.docs.map(d=>({...d.data(),_id:d.id})).filter(b=>Number.isFinite(b.ts)&&Number.isFinite(b.n)).sort((a,b)=>a.ts-b.ts);batchesLoaded=true;reconcile();render();},()=>say("Batches need a Firebase rule for “batches”.","bad"));}
 /* ---------- shell: top bar, theme, routes, Admin menu, tool pages (new) ---------- */
@@ -368,17 +371,17 @@ function applyTheme(t){document.documentElement.dataset.theme=t;try{localStorage
 function initTop(){const bar=document.getElementById("topbar"),inner=el("div","topbar__in");
   const logo=el("img","logo logo--sm");logo.alt="ASTIG";logo.src=LOGO;inner.appendChild(logo);
   const nav=el("nav","toptabs");nav.setAttribute("aria-label","Main");
-  [["home","Lost QR",""],["ready","Ready","#ready"],["list","Admin","#list"]].forEach(([k,l,h])=>{const b=el("button","toptab",l);b.type="button";b.dataset.k=k;b.onclick=()=>{if(location.hash!==h){location.hash=h;}else render(true);};nav.appendChild(b);});
+  [["home","Lost QR",""],["ready","Ready","#ready"]].forEach(([k,l,h])=>{const b=el("button","toptab",l);b.type="button";b.dataset.k=k;b.onclick=()=>{if(location.hash!==h){location.hash=h;}else render(true);};nav.appendChild(b);});
   inner.appendChild(nav);const t=ibtn("","Switch theme",()=>applyTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));t.id="themeBtn";inner.appendChild(t);bar.appendChild(inner);
   applyTheme(document.documentElement.dataset.theme||"light");}
-function route(){const h=location.hash;if(h==="#ready")return"ready";
+function route(){const h=location.hash.replace(/^#admin(?=\/|$)/,"#list");if(h==="#ready")return"ready";
   if(h==="#list"||h.startsWith("#list/")){const s=h.slice(6);return s==="received"||s==="converter"||s==="qr"||s==="requests"?"list:"+s:"list";}return"home";}
 function renderTop(r){document.querySelectorAll(".toptab").forEach(b=>{const on=b.dataset.k===(r.startsWith("list")?"list":r);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});}
 function renderAdminHome(root){const page=el("div","page stack");page.appendChild(el("h1",null,"Admin"));page.appendChild(el("p","muted","Choose where to go."));
   [["Requests","Lost QR requests, batches, revenue and the sheet.","#list/requests",IC.list],["Received","Check off IDs collected by students in each batch.","#list/received",IC.people],["Excel Converter","Repair teacher workbooks with nonstandard column layouts.","#list/converter",IC.grid],["QR Maker","Make print-ready QR cards from student LRNs.","#list/qr",IC.grade]].forEach(([t,d,h,ic])=>{
     const b=el("button","tool-btn");b.type="button";b.appendChild(el("span","ico",null,ic));const tx=el("span","tool-btn__txt");tx.appendChild(el("span","tool-btn__t",t));tx.appendChild(el("span","tool-btn__d",d));b.appendChild(tx);b.insertAdjacentHTML("beforeend",IC.chev);b.onclick=()=>{location.hash=h;};page.appendChild(b);});
   page.appendChild(btn("Sign out","btn--secondary btn--full gap-top",()=>signOut(auth)));root.appendChild(page);}
-function renderTool(root,which){const page=el("div","page page--tool stack");page.appendChild(btn("← Admin","btn--text btn--back",()=>{location.hash="#list";}));
+function renderTool(root,which){const page=el("div","page page--tool stack");page.appendChild(btn("← Admin","btn--text btn--back",()=>{location.hash="#admin";}));
   let t=tools[which];const fresh=!t;if(fresh)t=tools[which]={host:el("div","tool tool--"+which)};
   page.appendChild(t.host);root.appendChild(page);
   if(fresh)t.api=which==="converter"?mountConverter(t.host,{sendToQr:(text,section)=>{pendingQr={text,section};location.hash="#list/qr";}}):mountQrMaker(t.host,user.uid);

@@ -7,7 +7,7 @@ ES modules and the service worker need http, not file://. From this folder:
 
     python3 -m http.server 8000
 
-Open http://localhost:8000. Admin is at `#list` (http://localhost:8000/#list) and needs your Firebase admin login.
+Open http://localhost:8000. Admin is at `#admin` (http://localhost:8000/#admin) and needs your Firebase admin login.
 
 ## Deploy (static hosting)
 - **Firebase Hosting:** `firebase init hosting` (public directory = this folder, single-page app = No), then `firebase deploy`.
