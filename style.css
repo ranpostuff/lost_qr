@@ -257,3 +257,19 @@ input,select,textarea{color:var(--text)}
 .tool #results-wrap{padding:0;background:none;border:0}
 
 .grid tr.review-row td:nth-child(-n+6),.grid tr.review-row td:nth-child(-n+6) input{background:#ffb3b3;color:#420707}.pickup-names li{padding:.35rem 0}
+
+@media(min-width:900px){
+ .page.page--wide{width:100%;max-width:none;min-height:0;height:calc(100dvh - var(--topbar-h) - 64px);padding:4px 2vw 6px;display:flex;flex-direction:column;box-sizing:border-box}
+ .page--wide>.appbar{position:static;height:40px;flex-shrink:0;margin:0;padding:0}
+ .page--wide>main{display:flex;flex-direction:column;flex:1;gap:6px;min-height:0;margin:0}
+ .page--wide>main>*{margin:0}
+ .page--wide .chip{align-self:flex-start}
+ .page--wide .gridwrap{flex:1;min-height:0;height:auto}
+ :is(.page--wide,.sheetfull) .grid{width:100%;table-layout:fixed}
+ :is(.page--wide,.sheetfull) .grid td input{width:100%;min-width:0;min-height:25px;height:clamp(25px,3.5vh,35px);padding:0 5px;box-sizing:border-box}
+ :is(.page--wide,.sheetfull) .grid th{white-space:normal;padding:5px;font-size:13px}
+ :is(.page--wide,.sheetfull) .grid th:first-child{width:5%}
+ :is(.page--wide,.sheetfull) .grid th:nth-child(6){width:7%}
+ :is(.page--wide,.sheetfull) .grid th:nth-child(8){width:16%}
+ .page--wide .sheetbar .btn{min-height:32px;padding:4px 10px}
+}

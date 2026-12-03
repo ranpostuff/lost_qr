@@ -264,9 +264,8 @@ function batchActions(box,n){
  }));
 }
 function renderSheet(box){const n=selN()==="all"?curN():selN();if(sheetN!==n){if(sheetDirty&&sheetN!==null)saveSheet(false);sheetN=n;sheetDraft=loadRows(n);sheetDirty=false;}
-  if(!sheetFull)box.appendChild(el("p","muted","Batch "+n+" sheet. Paste or edit rows here."));
-  batchActions(box,n);
-  const bar=el("div","sheetbar");if(sheetFull)bar.appendChild(btn("Exit full screen","btn--secondary",()=>{sheetFull=false;render();}));bar.appendChild(btn("Copy all","",copySheet));bar.appendChild(btn("Save","btn--secondary",()=>saveSheet(true)));
+
+  const bar=el("div","sheetbar");batchActions(bar,n);if(sheetFull)bar.appendChild(btn("Exit full screen","btn--secondary",()=>{sheetFull=false;render();}));bar.appendChild(btn("Copy all","",copySheet));bar.appendChild(btn("Save","btn--secondary",()=>saveSheet(true)));
   if(!sheetFull)bar.appendChild(btn("Full screen","btn--secondary",()=>{sheetFull=true;render();}));bar.appendChild(btn("Add 10 rows","btn--text",()=>{for(let i=0;i<10;i++)sheetDraft.push(Array(COLS.length).fill(""));touchSheet();render();}));
   const st=el("div","savestate",sheetFull?"Batch "+n:"");st.id="saveState";const cnt=pill(plural(sheetCount(),"student"),"strong");cnt.id="sheetCount";bar.appendChild(cnt);bar.appendChild(st);box.appendChild(bar);
   const wrap=el("div","gridwrap");wrap.tabIndex=0;wrap.setAttribute("role","region");wrap.setAttribute("aria-label","Batch "+n+" spreadsheet");
@@ -282,6 +281,9 @@ function renderSheet(box){const n=selN()==="all"?curN():selN();if(sheetN!==n){if
      touchSheet();i.blur();render();};
     i.onkeydown=ev=>{if(ev.key==="Enter"){ev.preventDefault();const nx=tb.children[ri+1];if(nx)nx.querySelectorAll("input")[ci].focus();}};
     td.appendChild(i);tr.appendChild(td);});tb.appendChild(tr);});
+  for(const [label,direction] of [["Previous rows",-1],["Next rows",1]]){
+   bar.appendChild(btn(label,"btn--text",()=>wrap.scrollBy({top:direction*Math.max(30,wrap.clientHeight-hr.offsetHeight)})));
+  }
   t.appendChild(tb);wrap.appendChild(t);box.appendChild(wrap);}
 
 /* ---------- offline outbox: student requests are saved on this device first, then sent when there is internet ---------- */
